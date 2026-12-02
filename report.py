@@ -185,39 +185,75 @@ def fig_forecast():
 # Fig.4 收敛曲线
 # --------------------------------------------------------------------------
 def fig_convergence(traces: dict | None = None, from_csv: bool = False):
-    """traces: {algo: [hist, ...]}；也可从 results/E5_traces.npz 读取。"""
+    """Fig.4 收敛曲线，横轴为**真实**目标函数评估次数。
+
+    数据：results/E5_traces.npz（纵轴=当时的最好成本）与 results/E5_traces_x.npz
+    （横轴=记录该点时目标函数已被调用几次），两个 npz 的数组一一对应。
+
+    为什么不能按 0..OPT_BUDGET 等间距铺
+    -----------------------------------
+    三种算法记录粒度与终止点都不同：GA 每代记 1 点（20 代 / 3000 次），
+    SA 每迭代记 1 点（2301 点，降温计划先撞到温度下限 SA_TF 而自停），
+    Tabu 每轮记 1 点（12 轮 / 3000 次），贪心只评估 1 次。
+    旧版把每条轨迹归一化后乘 0..budget，等于把 SA 的 2301 次拉成 3000 次（×1.304），
+    横轴数字与"SA 实际只用 2301 次"直接矛盾。这里改为逐点用真实 x，不插值、不拉伸。
+
+    traces 仍可传入 {algo: [hist, ...]}（旧接口，此时横轴退化为 1..len(h)）。
+    """
+    styles = {"ga": ("#C00000", "-", "GA"), "sa": ("#2E75B6", "--", "SA"),
+              "tabu": ("#548235", "-.", "Tabu")}
+    budget = C.OPT_BUDGET
+
     if traces is None:
         npz = C.RES_DIR / "E5_traces.npz"
         if not npz.exists():
             print("[warn] 缺少 E5_traces.npz，跳过 Fig.4")
             return
         data = np.load(npz, allow_pickle=True)
-        traces = {k: [np.asarray(h, dtype=float) for h in data[k]] for k in data.files}
+        xp = C.RES_DIR / "E5_traces_x.npz"
+        xdata = np.load(xp, allow_pickle=True) if xp.exists() else None
+        if xdata is None:
+            print("[warn] 缺少 E5_traces_x.npz，横轴将退化为点序号")
+        series = {}
+        for k in data.files:
+            hists = [np.asarray(h, dtype=float).ravel() for h in data[k]]
+            if xdata is not None and k in xdata.files:
+                xs = [np.asarray(v, dtype=float).ravel() for v in xdata[k]]
+            else:
+                xs = [np.arange(1, len(h) + 1, dtype=float) for h in hists]
+            series[k] = (hists, xs)
+    else:
+        series = {k: ([np.asarray(h, dtype=float).ravel() for h in v],
+                      [np.arange(1, len(h) + 1, dtype=float) for h in v])
+                  for k, v in traces.items()}
 
     fig, ax = plt.subplots(figsize=C.FIG_SINGLE)
-    styles = {"ga": ("#C00000", "-", "GA"), "sa": ("#2E75B6", "--", "SA"),
-              "tabu": ("#548235", "-.", "Tabu")}
-    budget = C.OPT_BUDGET
-    for algo, hists in traces.items():
-        if algo == "greedy" or not len(hists):
+
+    # 贪心基线只评估 1 次，画成水平虚线；它也是表 3 里"不搜索"的参照
+    if "greedy" in series and len(series["greedy"][0]):
+        gy = float(np.mean([h[-1] for h in series["greedy"][0]]))
+        ax.axhline(gy, color="#7F7F7F", linestyle="--", linewidth=1.1,
+                   label="GREEDY (1 eval)")
+
+    for algo, (col, ls, lab) in styles.items():
+        if algo not in series:
             continue
-        # 三种算法的轨迹长度不同（GA 按代记录、SA/Tabu 按迭代记录），
-        # 统一重采样到同一条「评估次数」轴上再比较，否则会被最短的那条截断。
-        hists = [np.asarray(h, dtype=float) for h in hists if len(h) > 1]
-        if not hists:
+        hists, xs = series[algo]
+        keep = [i for i, h in enumerate(hists) if len(h) > 1 and len(h) == len(hists[0])]
+        if not keep:
             continue
-        L = max(len(h) for h in hists)
-        grid = np.linspace(0, 1, L)
-        arr = np.vstack([np.interp(grid, np.linspace(0, 1, len(h)), h) for h in hists])
+        arr = np.vstack([hists[i] for i in keep])
+        x = xs[keep[0]]
         mean, std = arr.mean(axis=0), arr.std(axis=0)
-        x = np.linspace(0, budget, L)
-        col, ls, lab = styles.get(algo, ("gray", "-", algo))
-        ax.plot(x, mean, color=col, linestyle=ls, linewidth=1.2, label=lab)
+        ax.plot(x, mean, color=col, linestyle=ls, linewidth=1.2,
+                label=f"{lab} ({int(round(x[-1]))} evals)")
         ax.fill_between(x, mean - std, mean + std, color=col, alpha=0.15, linewidth=0)
-    ax.set_xlabel("evaluation budget (equal for all algorithms)")
+
+    ax.set_xlim(0, budget)
+    ax.set_xlabel("objective evaluations (actual calls)")
     ax.set_ylabel("best feasible cost")
-    ax.set_title("Convergence of metaheuristics", fontsize=9)
-    ax.legend(frameon=False)
+    ax.set_title("Convergence with true evaluation counts", fontsize=9)
+    ax.legend(frameon=False, loc="lower left")
     _save(fig, "fig4_convergence")
 
 
