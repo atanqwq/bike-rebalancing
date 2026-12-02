@@ -1,0 +1,5 @@
+noise_level,final_cost,cost_std,regret_pct,regret_std,rounds,delta_pct,delta_std,noise_mode
+0.0,167.3,16.665,-0.62,0.9,20,0.0,0.0,station
+0.05,167.1,16.727,-0.73,1.46,20,-0.11,1.49,station
+0.1,166.2,17.028,-1.29,1.52,20,-0.68,1.28,station
+0.2,163.4,17.414,-2.97,2.41,20,-2.37,2.54,station

@@ -154,7 +154,8 @@ def add_lag_features(df: pd.DataFrame) -> pd.DataFrame:
     g = df.groupby("station_id", observed=True)["demand"]
     for lag in C.LAGS:
         df[f"lag_{lag}"] = g.shift(lag)
-    df["roll_24"] = g.shift(1).rolling(24, min_periods=6).mean()
+    df["roll_24"] = g.transform(
+        lambda s: s.shift(1).rolling(24, min_periods=6).mean())
     # 首尾缺失用站点均值回填，保证 predictions.csv 与 clean.csv 行数对齐
     for col in [f"lag_{k}" for k in C.LAGS] + ["roll_24"]:
         df[col] = df.groupby("station_id", observed=True)[col].transform(
@@ -217,10 +218,12 @@ def station_table(df: pd.DataFrame) -> pd.DataFrame:
 
 def station_profiles(df: pd.DataFrame) -> np.ndarray:
     """每个站点的 24 维小时需求曲线，作为聚类的输入特征。"""
-    prof = df.groupby(["station_id", "hour"], observed=True)["demand"].mean().unstack()
-    prof = prof.fillna(0.0)
-    prof = prof.div(prof.mean(axis=1).replace(0, 1), axis=0)   # 按站点归一，突出形状差异
-    return prof.to_numpy()
+    prof = (df.groupby(["station_id", "hour"], observed=True)["demand"]
+            .mean().unstack())
+    prof = prof.reindex(columns=range(24), fill_value=0.0).fillna(0.0)
+    row_mean = prof.mean(axis=1)
+    prof = prof.div(row_mean.where(row_mean != 0, 1.0), axis=0)
+    return prof.to_numpy(dtype=float)
 
 
 def cluster_stations(profiles: np.ndarray, k_range=range(2, 11), seed: int = 0):

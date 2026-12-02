@@ -1,0 +1,29 @@
+{
+  "input": "real_uci",
+  "raw_file": "data/raw/hour.csv",
+  "raw_sha256": "e03de4ee4ef4dc376ac6e04bf829673c6269e8eba5c60fa121640fa2f829504f",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "stations": 40,
+  "rows": 695160,
+  "base_demand_mean": 4.7379,
+  "budget": 3000,
+  "fast": false,
+  "best_model": "rf",
+  "best_r2": 0.7853,
+  "elapsed_s": 1269.8,
+  "n_jobs": -1,
+  "astar": {
+    "n_stations": 40,
+    "pairs": 780,
+    "mean_expansions": 20.56282051282051,
+    "max_expansions": 94,
+    "mean_cost_astar": 7.72948717948718,
+    "mean_cost_euclid": 5.979058772830812,
+    "detour_ratio": 1.2810082046654705
+  },
+  "note": "UCI hour.csv 是全市逐小时计数，站点维由 load_uci_hour 多项式摊分。结果在 real_uci_run/，没有覆盖合成数据的 results/。"
+}
